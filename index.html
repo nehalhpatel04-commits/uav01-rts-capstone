@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UAV-01 Telemetry Pipeline — RTS Final Capstone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --void:#090D14; --surface:#111A28; --surface2:#0D141F; --line:#26344A;
+    --ink:#C9D4E2; --dim:#6B7A8F;
+    --data:#58C7F3; --nominal:#35D08A; --degraded:#F5A623; --fault:#FF5A5F; --evt:#9B8CF0;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+    --disp:'Chakra Petch',system-ui,sans-serif;
+    --body:'Inter',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--void);color:var(--ink);font-family:var(--body);
+    font-size:16px;line-height:1.6;-webkit-font-smoothing:antialiased}
+  a{color:var(--data);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  .eyebrow{font-family:var(--disp);text-transform:uppercase;letter-spacing:.22em;
+    font-size:11px;color:var(--dim);font-weight:500}
+  h2.sec{font-family:var(--disp);font-weight:700;font-size:28px;letter-spacing:.01em;
+    margin:.2em 0 .6em;color:#EAF1F8}
+  .mono{font-family:var(--mono)}
+
+  /* ---- top status bar ---- */
+  .topbar{position:sticky;top:0;z-index:50;background:rgba(9,13,20,.9);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .topbar .row{display:flex;align-items:center;gap:16px;height:52px}
+  .brand{font-family:var(--disp);font-weight:700;letter-spacing:.14em;font-size:13px;color:#EAF1F8}
+  .led{width:9px;height:9px;border-radius:50%;background:var(--nominal);
+    box-shadow:0 0 8px var(--nominal);display:inline-block}
+  @media (prefers-reduced-motion:no-preference){.led{animation:pulse 2.4s ease-in-out infinite}}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  .link-status{font-family:var(--mono);font-size:11px;color:var(--nominal);letter-spacing:.08em}
+  .clock{font-family:var(--mono);font-size:11px;color:var(--dim);margin-left:auto}
+  .topnav{display:flex;gap:18px}
+  .topnav a{font-family:var(--mono);font-size:12px;color:var(--dim);letter-spacing:.04em}
+  .topnav a:hover{color:var(--data);text-decoration:none}
+  @media(max-width:720px){.clock,.topnav{display:none}}
+
+  /* ---- hero console ---- */
+  .hero{border-bottom:1px solid var(--line);
+    background:
+      radial-gradient(1200px 400px at 80% -10%, rgba(88,199,243,.06), transparent),
+      linear-gradient(180deg, rgba(155,140,240,.03), transparent 40%)}
+  .hero .grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;
+    padding:64px 0 56px;align-items:center}
+  @media(max-width:860px){.hero .grid{grid-template-columns:1fr;gap:32px;padding:44px 0}}
+  .role-tag{display:inline-block;font-family:var(--mono);font-size:11px;letter-spacing:.1em;
+    color:var(--data);border:1px solid rgba(88,199,243,.35);border-radius:3px;
+    padding:5px 10px;margin-bottom:22px}
+  .hero h1{font-family:var(--disp);font-weight:700;font-size:clamp(30px,4.4vw,50px);
+    line-height:1.08;margin:0 0 18px;color:#F1F6FB;letter-spacing:.005em}
+  .hero h1 .hl{color:var(--data)}
+  .hero p.lede{color:#AEBBCB;font-size:17px;max-width:46ch;margin:0 0 28px}
+  .cta{display:flex;gap:12px;flex-wrap:wrap}
+  .btn{font-family:var(--mono);font-size:13px;letter-spacing:.03em;padding:11px 18px;
+    border-radius:4px;border:1px solid var(--line);color:var(--ink);cursor:pointer;
+    transition:.15s;background:var(--surface2)}
+  .btn:hover{text-decoration:none;border-color:var(--data);color:var(--data)}
+  .btn.primary{background:rgba(88,199,243,.12);border-color:rgba(88,199,243,.5);color:#CDEBFA}
+  .btn.primary:hover{background:rgba(88,199,243,.2)}
+
+  /* console readout */
+  .console{background:var(--surface);border:1px solid var(--line);border-radius:8px;
+    overflow:hidden;font-family:var(--mono)}
+  .console .head{display:flex;align-items:center;gap:10px;padding:12px 16px;
+    border-bottom:1px solid var(--line);background:var(--surface2)}
+  .console .head b{font-size:12px;letter-spacing:.12em;color:var(--dim);font-weight:600}
+  .badge{margin-left:auto;font-size:11px;letter-spacing:.1em;padding:3px 9px;border-radius:3px;
+    background:rgba(53,208,138,.14);color:var(--nominal);border:1px solid rgba(53,208,138,.4)}
+  .tiles{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line)}
+  .tile{background:var(--surface);padding:14px 16px}
+  .tile .k{font-size:10px;letter-spacing:.09em;color:var(--dim);text-transform:uppercase}
+  .tile .v{font-size:20px;color:#EAF1F8;margin-top:4px;font-weight:500}
+  .tile .v.pending{color:var(--dim)}
+  .tile .u{font-size:11px;color:var(--data);margin-top:2px}
+
+  /* ---- generic section ---- */
+  section{padding:64px 0;border-bottom:1px solid var(--line)}
+  .sec-num{font-family:var(--mono);color:var(--data);font-size:13px;margin-right:10px}
+  .lead{color:#AEBBCB;max-width:70ch}
+
+  /* ipc cards */
+  .cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:28px}
+  @media(max-width:820px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:20px;
+    border-top:2px solid var(--data)}
+  .card.evt{border-top-color:var(--evt)}
+  .card.notify{border-top-color:var(--nominal)}
+  .card h3{font-family:var(--disp);font-size:16px;margin:0 0 6px;color:#EAF1F8;letter-spacing:.02em}
+  .card .tag{font-family:var(--mono);font-size:10px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+  .card p{font-size:14px;color:#9FADBE;margin:10px 0 0}
+
+  /* video */
+  .video-frame{background:var(--surface);border:1px solid var(--line);border-radius:8px;
+    aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;overflow:hidden;margin-top:8px}
+  .video-frame iframe{width:100%;height:100%;border:0}
+  .video-pending{text-align:center;font-family:var(--mono);color:var(--dim);padding:24px}
+  .video-pending .big{color:var(--degraded);font-size:13px;letter-spacing:.1em;margin-bottom:8px}
+
+  /* mode strip */
+  .modes{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:24px}
+  @media(max-width:720px){.modes{grid-template-columns:1fr}}
+  .mode{border:1px solid var(--line);border-radius:6px;padding:18px;background:var(--surface2);font-family:var(--mono)}
+  .mode.nominal{border-left:3px solid var(--nominal)}
+  .mode.fault{border-left:3px solid var(--degraded)}
+  .mode .t{font-size:12px;letter-spacing:.1em}
+  .mode.nominal .t{color:var(--nominal)}
+  .mode.fault .t{color:var(--degraded)}
+  .mode code{color:#EAF1F8}
+  .mode p{font-family:var(--body);font-size:13.5px;color:#9FADBE;margin:8px 0 0}
+
+  /* architecture */
+  .diagram{background:var(--surface2);border:1px solid var(--line);border-radius:8px;
+    padding:12px;margin-top:8px}
+  .diagram svg{width:100%;height:auto;display:block}
+
+  /* tables */
+  .tbl-wrap{overflow-x:auto;margin-top:12px}
+  table{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:13px;min-width:640px}
+  th{text-align:left;color:var(--dim);font-weight:600;font-size:11px;letter-spacing:.06em;
+    text-transform:uppercase;padding:10px 12px;border-bottom:1px solid var(--line)}
+  td{padding:11px 12px;border-bottom:1px solid rgba(38,52,74,.5);color:#C3D0E0}
+  td.num{text-align:right;color:#EAF1F8}
+  tr:hover td{background:rgba(88,199,243,.04)}
+  .util-note{margin-top:16px;font-family:var(--mono);font-size:13px;
+    background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--nominal);
+    border-radius:4px;padding:14px 16px}
+  .util-note.warn{border-left-color:var(--degraded)}
+  .pill{display:inline-block;font-size:11px;padding:2px 8px;border-radius:3px;letter-spacing:.06em}
+  .pill.ok{background:rgba(53,208,138,.14);color:var(--nominal)}
+  .pill.bad{background:rgba(245,166,35,.14);color:var(--degraded)}
+
+  /* hazard severity dots */
+  .sev{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:7px;vertical-align:middle}
+  .sev.a{background:var(--fault)} .sev.b{background:var(--degraded)} .sev.c{background:var(--data)}
+
+  /* build list */
+  .kv{font-family:var(--mono);font-size:13.5px;margin-top:16px}
+  .kv div{padding:9px 0;border-bottom:1px solid rgba(38,52,74,.5);display:flex;gap:16px;flex-wrap:wrap}
+  .kv .kk{color:var(--data);min-width:150px}
+  .kv .vv{color:#C3D0E0}
+
+  footer{padding:40px 0;color:var(--dim);font-family:var(--mono);font-size:12px}
+  footer .row{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+</style>
+</head>
+<body>
+
+<!-- ============ FILL THIS IN (one place) ============ -->
+<script>
+  const CONFIG = {
+    // links — paste your real ones after you set up GitHub + record the video
+    githubUser: "nehalhpatel04-commits",
+    repoName:   "uav01-rts-capstone",
+    wokwiUrl:   "https://wokwi.com/projects/471090244979722241",
+    videoEmbed: "",   // YouTube EMBED url, e.g. https://www.youtube.com/embed/VIDEO_ID  (leave blank = shows a placeholder)
+
+    // measured numbers — FILLED IN from the author's own Wokwi runs (µs)
+    samplerWcet:   "35",   // nominal
+    processorWcet: "6",    // nominal (fault run: ~89790)
+    coordWcet:     "1370", // nominal
+    monitorWcet:   "",     // Core 0 — not part of the Core-1 RM sum
+    notifLatency:  "37",
+    semLatency:    "42",
+    queueNominal:  "0",
+    droppedOverload:"254", // from the overload run
+  };
+</script>
+<!-- ================================================== -->
+
+<div class="topbar"><div class="wrap"><div class="row">
+  <span class="led"></span>
+  <span class="brand">UAV-01 · GROUND STATION</span>
+  <span class="link-status">LINK ACTIVE</span>
+  <nav class="topnav">
+    <a href="#overview">OVERVIEW</a>
+    <a href="#demo">DEMO</a>
+    <a href="#arch">ARCH</a>
+    <a href="#timing">TIMING</a>
+    <a href="#hazards">HAZARDS</a>
+  </nav>
+  <span class="clock" id="clock">T+00:00:00</span>
+</div></div></div>
+
+<!-- HERO -->
+<div class="hero"><div class="wrap"><div class="grid">
+  <div>
+    <span class="role-tag">TAILORED FOR · FLIGHT-SOFTWARE / AVIONICS INTERN</span>
+    <h1>A dual-core telemetry system that samples, processes, and <span class="hl">downlinks UAV flight data</span>.</h1>
+    <p class="lede">Real-time FreeRTOS IPC on the ESP32 — queues, event-group rendezvous, and task notifications — with a graceful-degradation path that keeps flying through a fault.</p>
+    <div class="cta">
+      <a class="btn primary" id="cta-video" href="#demo">▶ Watch demo</a>
+      <a class="btn" id="cta-wokwi" href="#demo" target="_blank" rel="noopener">Live Wokwi</a>
+      <a class="btn" id="cta-repo" href="#" target="_blank" rel="noopener">Source ↗</a>
+    </div>
+  </div>
+
+  <div class="console">
+    <div class="head"><span class="led"></span><b>UAV-01 GROUND STATION</b>
+      <span class="badge">● NOMINAL</span></div>
+    <div class="tiles">
+      <div class="tile"><div class="k">Sampler WCET</div><div class="v" id="t-samp">———</div><div class="u" id="u-samp"></div></div>
+      <div class="tile"><div class="k">Processor WCET</div><div class="v" id="t-proc">———</div><div class="u" id="u-proc"></div></div>
+      <div class="tile"><div class="k">Coord WCET</div><div class="v" id="t-coord">———</div><div class="u" id="u-coord"></div></div>
+      <div class="tile"><div class="k">Queue depth</div><div class="v" id="t-q">———</div><div class="u">/ 16</div></div>
+      <div class="tile"><div class="k">Notify latency</div><div class="v" id="t-notif">———</div></div>
+      <div class="tile"><div class="k">Sem latency</div><div class="v" id="t-sem">———</div></div>
+    </div>
+  </div>
+</div></div></div>
+
+<!-- 01 OVERVIEW -->
+<section id="overview"><div class="wrap">
+  <div class="eyebrow">01 — System overview</div>
+  <h2 class="sec"><span class="sec-num">01</span>One system, three IPC primitives</h2>
+  <p class="lead">UAV-01 runs two cores with two jobs. <b>Core 1</b> is the real-time plane: a sensor sampler builds a telemetry frame 20 times a second, a processor filters it, a coordinator waits for the full cycle, and a downlink task commits the frame. <b>Core 0</b> is the observability plane — a ground-station monitor that prints the system's live state once a second. Every synchronization step uses the FreeRTOS primitive that actually fits it, and each choice is defended in the timing and hazard sections below.</p>
+  <div class="cards">
+    <div class="card">
+      <span class="tag">Sampler → Processor</span>
+      <h3>Queue</h3>
+      <p>A fixed 16-deep FIFO of telemetry frames. Decouples the 20 Hz producer from the consumer, and its depth is the buffer that back-pressure acts on.</p>
+    </div>
+    <div class="card evt">
+      <span class="tag">Cycle rendezvous</span>
+      <h3>Event group</h3>
+      <p>Fires only when <em>both</em> "produced" and "processed" bits are set — an N-way rendezvous in one wait-for-all call, cleaner than juggling two semaphores.</p>
+    </div>
+    <div class="card notify">
+      <span class="tag">Coord → Downlink · ISR → Downlink</span>
+      <h3>Task notification</h3>
+      <p>The fastest 1-to-1 signal FreeRTOS has, built into the task's control block. Wakes the downlink from the coordinator and from the pilot-mark button ISR.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- 02 DEMO -->
+<section id="demo"><div class="wrap">
+  <div class="eyebrow">02 — Demo</div>
+  <h2 class="sec"><span class="sec-num">02</span>Live demo &amp; fault injection</h2>
+  <p class="lead">The system runs in Wokwi out of the box on the serial monitor — no Wi-Fi required. Watch the ground-station block update, then flip one switch to inject an overload fault and watch the system degrade instead of crash.</p>
+  <div class="video-frame" id="video-frame">
+    <div class="video-pending">
+      <div class="big">◉ VIDEO PENDING</div>
+      Record the 3–5 min demo, upload to YouTube, then paste the embed URL into CONFIG.videoEmbed
+    </div>
+  </div>
+  <div class="modes">
+    <div class="mode nominal">
+      <div class="t">● NOMINAL · <code>INDUCE_OVERLOAD 0</code></div>
+      <p>Processor keeps up. Queue sits near empty, zero frames dropped, all heartbeats climbing.</p>
+    </div>
+    <div class="mode fault">
+      <div class="t">▲ DEGRADED · <code>INDUCE_OVERLOAD 1</code></div>
+      <p>Processor slows to 90 ms/frame. Queue pins at 16/16, drop-oldest kicks in, drops climb — but heartbeats keep ticking. No crash.</p>
+    </div>
+  </div>
+</div></section>
+
+<!-- 03 ARCHITECTURE -->
+<section id="arch"><div class="wrap">
+  <div class="eyebrow">03 — Architecture</div>
+  <h2 class="sec"><span class="sec-num">03</span>System architecture</h2>
+  <p class="lead">Data flows left to right across Core 1; the ground station on Core 0 only reads. The two cores are partitioned on purpose — real-time work never competes with the monitor for cycles.</p>
+  <div class="diagram">
+<svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" font-family="'IBM Plex Mono','Courier New',monospace">
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#58C7F3"/>
+    </marker>
+    <marker id="arrowG" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#35D08A"/>
+    </marker>
+    <marker id="arrowA" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#F5A623"/>
+    </marker>
+    <marker id="arrowD" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#6B7A8F"/>
+    </marker>
+    <marker id="arrowP" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#8B7BE8"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="960" height="600" fill="#0A0F16"/>
+
+  <!-- title -->
+  <text x="32" y="38" fill="#C8D3E0" font-size="17" font-weight="700" letter-spacing="1">UAV-01 TELEMETRY PIPELINE</text>
+  <text x="32" y="56" fill="#6B7A8F" font-size="11" letter-spacing="2">SYSTEM ARCHITECTURE · ESP32 · FREERTOS</text>
+
+  <!-- ===================== CORE 1 LANE ===================== -->
+  <rect x="24" y="78" width="912" height="330" rx="6" fill="#0D141F" stroke="#26344A" stroke-width="1"/>
+  <text x="40" y="100" fill="#58C7F3" font-size="12" font-weight="700" letter-spacing="1">CORE 1 · REAL-TIME PLANE</text>
+
+  <!-- Sensor Sampler -->
+  <rect x="48" y="120" width="150" height="66" rx="4" fill="#131C2B" stroke="#58C7F3" stroke-width="1.5"/>
+  <text x="123" y="148" fill="#C8D3E0" font-size="13" font-weight="700" text-anchor="middle">sensor_sampler</text>
+  <text x="123" y="167" fill="#6B7A8F" font-size="11" text-anchor="middle">20 Hz · producer</text>
+
+  <!-- Queue -->
+  <rect x="238" y="120" width="132" height="66" rx="4" fill="#101E28" stroke="#58C7F3" stroke-width="1.5"/>
+  <text x="304" y="142" fill="#58C7F3" font-size="12" font-weight="700" text-anchor="middle">QUEUE</text>
+  <text x="304" y="158" fill="#6B7A8F" font-size="10" text-anchor="middle">FIFO · depth 16</text>
+  <!-- fifo cells -->
+  <g stroke="#26344A" stroke-width="1">
+    <rect x="252" y="166" width="14" height="12" fill="#1a2b3d"/>
+    <rect x="268" y="166" width="14" height="12" fill="#1a2b3d"/>
+    <rect x="284" y="166" width="14" height="12" fill="#1a2b3d"/>
+    <rect x="300" y="166" width="14" height="12" fill="#1a2b3d"/>
+    <rect x="316" y="166" width="14" height="12" fill="#0D141F"/>
+    <rect x="332" y="166" width="14" height="12" fill="#0D141F"/>
+  </g>
+
+  <!-- Telem Processor -->
+  <rect x="410" y="120" width="150" height="66" rx="4" fill="#131C2B" stroke="#58C7F3" stroke-width="1.5"/>
+  <text x="485" y="148" fill="#C8D3E0" font-size="13" font-weight="700" text-anchor="middle">telem_processor</text>
+  <text x="485" y="167" fill="#6B7A8F" font-size="11" text-anchor="middle">filter · consumer</text>
+
+  <!-- Event Group band -->
+  <rect x="238" y="240" width="322" height="60" rx="4" fill="#161326" stroke="#8B7BE8" stroke-width="1.5"/>
+  <text x="399" y="264" fill="#B3A7F2" font-size="12" font-weight="700" text-anchor="middle">EVENT GROUP · wait ALL</text>
+  <rect x="300" y="272" width="86" height="20" rx="3" fill="#0D141F" stroke="#8B7BE8" stroke-width="1"/>
+  <text x="343" y="286" fill="#B3A7F2" font-size="10" text-anchor="middle">PRODUCED</text>
+  <rect x="410" y="272" width="90" height="20" rx="3" fill="#0D141F" stroke="#8B7BE8" stroke-width="1"/>
+  <text x="455" y="286" fill="#B3A7F2" font-size="10" text-anchor="middle">PROCESSED</text>
+
+  <!-- Flight Coordinator -->
+  <rect x="600" y="230" width="150" height="66" rx="4" fill="#131C2B" stroke="#58C7F3" stroke-width="1.5"/>
+  <text x="675" y="258" fill="#C8D3E0" font-size="13" font-weight="700" text-anchor="middle">flight_coord</text>
+  <text x="675" y="277" fill="#6B7A8F" font-size="11" text-anchor="middle">rendezvous</text>
+
+  <!-- Downlink Responder -->
+  <rect x="762" y="120" width="150" height="66" rx="4" fill="#131C2B" stroke="#35D08A" stroke-width="1.5"/>
+  <text x="837" y="148" fill="#C8D3E0" font-size="13" font-weight="700" text-anchor="middle">downlink_resp</text>
+  <text x="837" y="167" fill="#6B7A8F" font-size="11" text-anchor="middle">commit / downlink</text>
+
+  <!-- Pilot Button ISR -->
+  <rect x="48" y="330" width="150" height="60" rx="4" fill="#1e1810" stroke="#F5A623" stroke-width="1.5"/>
+  <text x="123" y="355" fill="#F5A623" font-size="12" font-weight="700" text-anchor="middle">pilot-mark BTN</text>
+  <text x="123" y="373" fill="#6B7A8F" font-size="10" text-anchor="middle">GPIO 18 · ISR</text>
+
+  <!-- ===== arrows (Core 1) ===== -->
+  <!-- sampler -> queue -->
+  <line x1="198" y1="153" x2="234" y2="153" stroke="#58C7F3" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <!-- queue -> processor -->
+  <line x1="370" y1="153" x2="406" y2="153" stroke="#58C7F3" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <!-- sampler -> event group (produced) -->
+  <path d="M110,186 L110,270 L296,270" fill="none" stroke="#8B7BE8" stroke-width="1.4" marker-end="url(#arrowP)" opacity="0.9"/>
+  <text x="118" y="228" fill="#6B7A8F" font-size="9">produced bit</text>
+  <!-- processor -> event group (processed) -->
+  <path d="M498,186 L498,258 L504,258" fill="none" stroke="#8B7BE8" stroke-width="1.4" marker-end="url(#arrowP)" opacity="0.9"/>
+  <text x="506" y="216" fill="#6B7A8F" font-size="9">processed bit</text>
+  <!-- event group -> coordinator -->
+  <line x1="560" y1="266" x2="596" y2="264" stroke="#8B7BE8" stroke-width="1.6" marker-end="url(#arrowP)"/>
+  <!-- coordinator -> downlink (NOTIFY) -->
+  <path d="M750,246 L820,246 L820,190" fill="none" stroke="#35D08A" stroke-width="1.8" marker-end="url(#arrowG)"/>
+  <text x="762" y="238" fill="#35D08A" font-size="10" font-weight="700">NOTIFY</text>
+  <!-- button ISR -> downlink (NOTIFY ISR) -->
+  <path d="M198,352 L855,352 L855,190" fill="none" stroke="#35D08A" stroke-width="1.6" stroke-dasharray="1 0" marker-end="url(#arrowG)"/>
+  <text x="470" y="345" fill="#35D08A" font-size="10" font-weight="700">NOTIFY (from ISR)</text>
+  <!-- drop-oldest (degradation) -->
+  <path d="M304,120 L304,104 L200,104" fill="none" stroke="#F5A623" stroke-width="1.6" marker-end="url(#arrowA)"/>
+  <text x="150" y="100" fill="#F5A623" font-size="10" font-weight="700" text-anchor="end">drop-oldest when full</text>
+
+  <!-- ===================== CORE 0 LANE ===================== -->
+  <rect x="24" y="424" width="912" height="120" rx="6" fill="#0D141F" stroke="#26344A" stroke-width="1"/>
+  <text x="40" y="446" fill="#58C7F3" font-size="12" font-weight="700" letter-spacing="1">CORE 0 · OBSERVABILITY PLANE</text>
+
+  <rect x="360" y="462" width="240" height="62" rx="4" fill="#131C2B" stroke="#C8D3E0" stroke-width="1.3"/>
+  <text x="480" y="488" fill="#C8D3E0" font-size="13" font-weight="700" text-anchor="middle">groundstation_monitor</text>
+  <text x="480" y="507" fill="#6B7A8F" font-size="10" text-anchor="middle">prints status @ 1 Hz</text>
+
+  <!-- monitor observation arrow (dashed, crosses core boundary) -->
+  <path d="M480,462 L480,408" fill="none" stroke="#6B7A8F" stroke-width="1.3" stroke-dasharray="5 4" marker-end="url(#arrowD)"/>
+  <text x="490" y="440" fill="#6B7A8F" font-size="9">reads q_depth · evt bits · drops · WCET · heartbeats</text>
+
+  <!-- ===================== LEGEND ===================== -->
+  <text x="628" y="446" fill="#6B7A8F" font-size="10" letter-spacing="1">LEGEND</text>
+  <g font-size="10">
+    <line x1="628" y1="464" x2="648" y2="464" stroke="#58C7F3" stroke-width="2"/>
+    <text x="654" y="468" fill="#C8D3E0">queue / data flow</text>
+    <line x1="628" y1="482" x2="648" y2="482" stroke="#8B7BE8" stroke-width="2"/>
+    <text x="654" y="486" fill="#C8D3E0">event-group bits</text>
+    <line x1="628" y1="500" x2="648" y2="500" stroke="#35D08A" stroke-width="2"/>
+    <text x="654" y="504" fill="#C8D3E0">task notification</text>
+    <line x1="788" y1="464" x2="808" y2="464" stroke="#F5A623" stroke-width="2"/>
+    <text x="814" y="468" fill="#C8D3E0">degradation / ISR</text>
+    <line x1="788" y1="482" x2="808" y2="482" stroke="#6B7A8F" stroke-width="2" stroke-dasharray="5 4"/>
+    <text x="814" y="486" fill="#C8D3E0">observation (read)</text>
+  </g>
+</svg>
+  </div>
+</div></section>
+
+<!-- 04 TIMING -->
+<section id="timing"><div class="wrap">
+  <div class="eyebrow">04 — Tasks &amp; timing</div>
+  <h2 class="sec"><span class="sec-num">04</span>Task table &amp; WCET evidence</h2>
+  <p class="lead">Real-time tasks are pinned to Core 1 (monitor on Core 0), so this is single-core scheduling and the utilization math is valid. WCET values are measured from my own Wokwi ground-station output.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Task</th><th>Core</th><th>Period T (ms)</th><th>WCET C (µs)</th><th>U = C/T</th><th>Prio</th></tr></thead>
+    <tbody>
+      <tr><td>sensor_sampler</td><td>1</td><td class="num">50</td><td class="num" id="r-samp">—</td><td class="num" id="ru-samp">—</td><td class="num">8</td></tr>
+      <tr><td>telem_processor</td><td>1</td><td class="num">50</td><td class="num" id="r-proc">—</td><td class="num" id="ru-proc">—</td><td class="num">8</td></tr>
+      <tr><td>flight_coordinator</td><td>1</td><td class="num">50</td><td class="num" id="r-coord">—</td><td class="num" id="ru-coord">—</td><td class="num">9</td></tr>
+      <tr><td>groundstation_monitor</td><td>0</td><td class="num">1000</td><td class="num" id="r-mon">—</td><td class="num" id="ru-mon">—</td><td class="num">4</td></tr>
+    </tbody>
+  </table></div>
+  <div class="util-note" id="util-note">
+    <b>Core-1 utilization U = <span id="u-total">———</span></b> <span class="pill ok" id="u-pill">awaiting data</span><br>
+    Sum of the three real-time tasks on Core 1. RM bound for 3 tasks &asymp; 0.78 — comfortable headroom. The ground-station monitor runs on Core 0 and is not part of this sum.
+  </div>
+  <div class="util-note warn" style="margin-top:12px">
+    <b>Fault case:</b> under <code>INDUCE_OVERLOAD</code> the processor's C climbs to ~90 000 µs — larger than its own 50 ms period. Its utilization alone exceeds 1.0, so no queue depth can save it. That's exactly why the design sheds load (drop-oldest) instead of trying to buffer forever.
+  </div>
+</div></section>
+
+<!-- 05 HAZARDS -->
+<section id="hazards"><div class="wrap">
+  <div class="eyebrow">05 — Safety</div>
+  <h2 class="sec"><span class="sec-num">05</span>Hazard analysis &amp; standard mapping</h2>
+  <p class="lead">Failure modes, what they do, how the design contains them, and the avionics objective each maps to. DO-178C is the software-assurance standard; ARINC 653 is the partitioning model behind the two-core split.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>Hazard</th><th>Effect</th><th>Mitigation</th><th>Standard</th></tr></thead>
+    <tbody>
+      <tr><td><span class="sev b"></span>Queue overflow</td><td>Lost frames, unbounded memory</td><td>Fixed depth + drop-oldest, drops counted</td><td>DO-178C robustness</td></tr>
+      <tr><td><span class="sev b"></span>Processor overrun (C&gt;T)</td><td>Telemetry goes stale</td><td>Detected via depth + drops → degrade</td><td>DO-178C timing analysis</td></tr>
+      <tr><td><span class="sev c"></span>ISR latency / missed wake</td><td>Late pilot-mark downlink</td><td>Give-from-ISR only; latency measured &amp; bounded</td><td>DO-178C interrupt handling</td></tr>
+      <tr><td><span class="sev b"></span>Cross-plane interference</td><td>Jitter in the 20 Hz loop</td><td>Real-time on Core 1, monitor on Core 0</td><td>ARINC 653 partitioning</td></tr>
+      <tr><td><span class="sev a"></span>Dead task (sampler/processor)</td><td>Silent telemetry loss</td><td>Per-task heartbeats expose a hung task</td><td>DO-178C health monitoring</td></tr>
+      <tr><td><span class="sev c"></span>Priority inversion (future lock)</td><td>High-prio task blocked</td><td>No shared locks; queue + notify instead</td><td>DO-178C / RMA scheduling</td></tr>
+    </tbody>
+  </table></div>
+</div></section>
+
+<!-- 06 BUILD -->
+<section id="build"><div class="wrap">
+  <div class="eyebrow">06 — Reproduce</div>
+  <h2 class="sec"><span class="sec-num">06</span>Build &amp; run</h2>
+  <div class="kv">
+    <div><span class="kk">Board</span><span class="vv">ESP32 (dual-core) · ESP-IDF 5.x · FreeRTOS</span></div>
+    <div><span class="kk">Simulator</span><span class="vv">Wokwi — open the project, drop in main.c, run</span></div>
+    <div><span class="kk">USE_WEBSERVER</span><span class="vv">0 = serial monitor (default, Wokwi) · 1 = web monitor (optional)</span></div>
+    <div><span class="kk">INDUCE_OVERLOAD</span><span class="vv">0 = nominal · 1 = overload fault demo</span></div>
+    <div><span class="kk">Pilot mark</span><span class="vv">press the button on GPIO 18 → a [downlink] line via ISR notification</span></div>
+    <div><span class="kk">Full README</span><span class="vv"><a id="readme-link" href="#" target="_blank" rel="noopener">README.md in the repo ↗</a></span></div>
+  </div>
+</div></section>
+
+<footer><div class="wrap"><div class="row">
+  <span>UAV-01 TELEMETRY PIPELINE · EEL 4775 · RTS FINAL CAPSTONE</span>
+  <span id="foot-links"></span>
+</div></div></footer>
+
+<script>
+  // ---- render CONFIG into the page ----
+  (function(){
+    const C = CONFIG;
+    const repo = "https://github.com/" + C.githubUser + "/" + C.repoName;
+    const val = v => (v && String(v).trim() !== "") ? String(v).trim() : null;
+
+    // links
+    document.getElementById('cta-repo').href = repo;
+    document.getElementById('readme-link').href = repo + "#readme";
+    document.getElementById('foot-links').innerHTML =
+      '<a href="'+repo+'">GitHub</a>' + (val(C.wokwiUrl) ? ' · <a href="'+C.wokwiUrl+'">Wokwi</a>' : '');
+    const w = document.getElementById('cta-wokwi');
+    if(val(C.wokwiUrl)){ w.href = C.wokwiUrl; } else { w.style.opacity=.5; w.title="add CONFIG.wokwiUrl"; }
+
+    // video
+    if(val(C.videoEmbed)){
+      document.getElementById('video-frame').innerHTML =
+        '<iframe src="'+C.videoEmbed+'" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
+    }
+
+    // hero tiles + table
+    const us = v => val(v) ? v + " µs" : null;
+    const set = (id, txt) => {
+      const el = document.getElementById(id);
+      if(txt){ el.textContent = txt; el.classList.remove('pending'); }
+    };
+    set('t-samp', us(C.samplerWcet)); set('t-proc', us(C.processorWcet));
+    set('t-coord', us(C.coordWcet));  set('t-notif', us(C.notifLatency));
+    set('t-sem', us(C.semLatency));   set('t-q', val(C.queueNominal));
+
+    // table WCET cells (Core-1 real-time tasks)
+    const put = (id,v)=>{ if(val(v)) document.getElementById(id).textContent = v; };
+    put('r-samp',C.samplerWcet); put('r-proc',C.processorWcet); put('r-coord',C.coordWcet);
+    document.getElementById('r-mon').textContent = 'n/m';   // Core 0, not measured for the RM sum
+
+    // Core-1 utilization: U = C(µs)/T(µs), summed over the 3 real-time tasks only.
+    // The ground-station monitor is on Core 0, so it is NOT in this sum.
+    const T = {samp:50000, proc:50000, coord:50000};
+    const uu = (c,t)=>{ const n=parseFloat(c); return isNaN(n)?null:(n/t); };
+    const rt = [['samp',C.samplerWcet],['proc',C.processorWcet],['coord',C.coordWcet]];
+    let total=0, allNum=true;
+    rt.forEach(([k,c])=>{
+      const u = uu(c, T[k]);
+      if(u===null){ allNum=false; return; }
+      total += u;
+      const s = u.toFixed(4);
+      const hero = document.getElementById('u-'+k);
+      if(hero) hero.textContent = 'U ' + s;
+      document.getElementById('ru-'+k).textContent = s;
+    });
+    document.getElementById('ru-mon').textContent = 'Core 0';
+    if(allNum){
+      document.getElementById('u-total').textContent = total.toFixed(4);
+      const pill = document.getElementById('u-pill');
+      const ok = total <= 0.78;
+      pill.textContent = ok ? 'SCHEDULABLE (RM, Core 1)' : 'ABOVE RM BOUND';
+      pill.className = 'pill ' + (ok?'ok':'bad');
+    }
+  })();
+
+  // ---- mission clock ----
+  (function(){
+    const el = document.getElementById('clock'); const t0 = Date.now();
+    const pad = n => String(n).padStart(2,'0');
+    setInterval(()=>{ let s=Math.floor((Date.now()-t0)/1000);
+      el.textContent = 'T+'+pad(Math.floor(s/3600))+':'+pad(Math.floor(s/60)%60)+':'+pad(s%60);
+    },1000);
+  })();
+</script>
+</body>
+</html>
