@@ -8,7 +8,7 @@ A dual-core telemetry system that samples, processes, and downlinks UAV flight d
 
 ## Demo
 
-- **Video:** `PASTE_YOUTUBE_OR_WOKWI_LINK`
+- **Video:** https://youtu.be/Iy-cs-u8XZY
 - **Live Wokwi:** `PATEL-FINAL-RTS26Summer` — https://wokwi.com/projects/471090244979722241
 - Runs in Wokwi out of the box on the serial monitor. No Wi-Fi needed.
 
